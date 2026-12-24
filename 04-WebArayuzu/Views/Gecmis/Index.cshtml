@@ -1,0 +1,143 @@
+@model List<_04_WebArayuzu.ViewModels.TahminKaydiModel>
+@{
+    ViewData["Title"] = "Tahmin Geçmişi";
+}
+
+@* CSRF token'ı AJAX silme isteğine RequestVerificationToken başlığıyla konur. *@
+@Html.AntiForgeryToken()
+
+<div class="d-sm-flex align-items-center justify-content-between mb-3">
+    <p class="mb-0 text-muted small">
+        Her başarılı tahmin veritabanına yazılır (EF Core + tek <code>GenericRepository&lt;TahminKaydi&gt;</code> + AutoMapper).
+    </p>
+</div>
+
+<div class="row">
+    <div class="col-lg-3 col-md-6">
+        <div class="card shadow mb-4 border-left-primary">
+            <div class="card-body">
+                <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">Toplam Kayıt</div>
+                <div class="h4 mb-0 font-weight-bold text-gray-800" id="sayiToplam">@Model.Count</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-6">
+        <div class="card shadow mb-4 border-left-info">
+            <div class="card-body">
+                <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Sınav Notu</div>
+                <div class="h4 mb-0 font-weight-bold text-gray-800" data-sayi="Sınav Notu">@Model.Count(x => x.Tur == "Sınav Notu")</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-6">
+        <div class="card shadow mb-4 border-left-success">
+            <div class="card-body">
+                <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Duygu Analizi</div>
+                <div class="h4 mb-0 font-weight-bold text-gray-800" data-sayi="Duygu Analizi">@Model.Count(x => x.Tur == "Duygu Analizi")</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-3 col-md-6">
+        <div class="card shadow mb-4 border-left-warning">
+            <div class="card-body">
+                <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">Hal Fiyatı</div>
+                <div class="h4 mb-0 font-weight-bold text-gray-800" data-sayi="Hal Fiyatı">@Model.Count(x => x.Tur == "Hal Fiyatı")</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow mb-4">
+    <div class="card-header py-3">
+        <h6 class="m-0 font-weight-bold text-primary">Kayıtlı Tahminler</h6>
+    </div>
+    <div class="card-body">
+
+        @if (!Model.Any())
+        {
+            <p class="text-muted mb-0">Henüz kayıtlı tahmin yok. Sınav notu, duygu analizi veya hal fiyatı sayfasından bir tahmin yap; kayıt burada görünecek.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover table-sm align-middle" id="gecmisTablo">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Tarih</th>
+                            <th>Tür</th>
+                            <th>Girdi</th>
+                            <th>Sonuç</th>
+                            <th class="text-right">İşlem</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var kayit in Model)
+                        {
+                            <tr id="satir-@kayit.Id" data-tur="@kayit.Tur">
+                                <td class="text-muted">@kayit.Id</td>
+                                <td class="text-nowrap small">@kayit.Created.ToString("dd.MM.yyyy HH:mm")</td>
+                                <td class="text-nowrap"><span class="badge badge-light border">@kayit.Tur</span></td>
+                                <td class="small" style="max-width:260px;">@kayit.Girdi</td>
+                                <td class="small" style="max-width:300px;">@kayit.Sonuc</td>
+                                <td class="text-right">
+                                    <button type="button" class="btn btn-outline-danger btn-sm" id="sil-@kayit.Id" onclick="kayitSil(@kayit.Id)">Sil</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+    <div class="card-footer small text-muted">
+        Toplam <span id="sayiToplamAlt">@Model.Count</span> kayıt · en yeni kayıt üstte
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Satır silindikten sonra toplam ve tür sayaçlarını tablodan yeniden hesaplar.
+        function sayaclariGuncelle() {
+            var satirlar = document.querySelectorAll('#gecmisTablo tbody tr');
+            document.getElementById('sayiToplam').textContent = satirlar.length;
+            var alt = document.getElementById('sayiToplamAlt');
+            if (alt) alt.textContent = satirlar.length;
+            document.querySelectorAll('[data-sayi]').forEach(function (el) {
+                var tur = el.getAttribute('data-sayi');
+                var adet = 0;
+                satirlar.forEach(function (tr) {
+                    if (tr.getAttribute('data-tur') === tur) adet++;
+                });
+                el.textContent = adet;
+            });
+        }
+
+        async function kayitSil(id) {
+            if (!confirm('Bu tahmin kaydı silinsin mi?')) return;
+
+            var buton = document.getElementById('sil-' + id);
+            if (buton) buton.disabled = true;
+
+            var token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+            try {
+                var cevap = await fetch('/Gecmis/Sil/' + id, {
+                    method: 'POST',
+                    headers: { 'RequestVerificationToken': token }
+                });
+                var veri = await cevap.json();
+                if (cevap.ok && veri.basarili) {
+                    var satir = document.getElementById('satir-' + id);
+                    if (satir) satir.remove();
+                    sayaclariGuncelle();
+                } else {
+                    alert(veri.mesaj || 'Kayıt silinemedi.');
+                    if (buton) buton.disabled = false;
+                }
+            } catch (e) {
+                alert('Sunucuya ulaşılamadı.');
+                if (buton) buton.disabled = false;
+            }
+        }
+    </script>
+}
